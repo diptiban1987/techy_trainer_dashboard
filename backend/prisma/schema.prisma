@@ -1,0 +1,364 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  TRAINER
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum TimetableStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  RETURNED
+}
+
+enum LectureStatus {
+  COMPLETED
+  PARTIALLY_COMPLETED
+  CANCELLED
+  HOLIDAY
+  EXAM
+  SPORTS
+  MEETING
+  EMERGENCY
+  OTHER
+}
+
+enum HolidayType {
+  NATIONAL
+  STATE
+  SCHOOL
+  SUNDAY
+  FESTIVAL
+  SUMMER_VACATION
+  WINTER_VACATION
+  EXAM
+  EMERGENCY
+  OTHER
+}
+
+model User {
+  id              String     @id @default(cuid())
+  email           String     @unique
+  password        String
+  role            Role       @default(TRAINER)
+  status          UserStatus @default(ACTIVE)
+  refreshToken    String?
+  emailVerifiedAt DateTime?
+  lastLoginAt     DateTime?
+  createdAt       DateTime   @default(now())
+  updatedAt       DateTime   @updatedAt
+
+  trainerProfile  TrainerProfile?
+  sentNotifications Notification[] @relation("SentNotifications")
+  auditLogs       AuditLog[]
+  
+  @@map("users")
+}
+
+model TrainerProfile {
+  id            String   @id @default(cuid())
+  userId        String   @unique
+  employeeId    String   @unique
+  fullName      String
+  mobileNumber  String
+  email         String   @unique
+  qualification String
+  department    String
+  joiningDate   DateTime
+  photoUrl      String?
+  address       String?
+  specialization String?
+  bio           String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timetables    Timetable[]
+  lectures      Lecture[]
+  topicProgress TopicProgress[]
+  holidayRequests HolidayRequest[]
+  
+  @@map("trainer_profiles")
+}
+
+model AcademicYear {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  startDate DateTime
+  endDate   DateTime
+  isCurrent Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  timetables         Timetable[]
+  curriculumEntries  CurriculumEntry[]
+  holidays           Holiday[]
+  sections           Section[]
+  
+  @@map("academic_years")
+}
+
+model Course {
+  id          String   @id @default(cuid())
+  name        String
+  code        String?
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  subjects    Subject[]
+  timetables  Timetable[]
+  curriculum  CurriculumEntry[]
+  
+  @@map("courses")
+}
+
+model Subject {
+  id          String   @id @default(cuid())
+  name        String
+  code        String?
+  courseId     String
+  description String?
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course      Course   @relation(fields: [courseId], references: [id])
+  timetables  Timetable[]
+  curriculum  CurriculumEntry[]
+  
+  @@map("subjects")
+}
+
+model Grade {
+  id        String   @id @default(cuid())
+  name      String
+  level     Int
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sections           Section[]
+  timetables         Timetable[]
+  curriculumEntries  CurriculumEntry[]
+  
+  @@map("grades")
+}
+
+model Section {
+  id              String   @id @default(cuid())
+  name            String
+  gradeId         String
+  academicYearId  String
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  grade           Grade    @relation(fields: [gradeId], references: [id])
+  academicYear    AcademicYear @relation(fields: [academicYearId], references: [id])
+  timetables      Timetable[]
+  lectures        Lecture[]
+  topicProgress   TopicProgress[]
+  
+  @@map("sections")
+}
+
+model Timetable {
+  id              String          @id @default(cuid())
+  trainerProfileId String
+  academicYearId  String
+  courseId         String
+  subjectId        String
+  gradeId          String
+  sectionId        String
+  day             String
+  periodNumber    Int
+  startTime       String
+  endTime         String
+  remarks         String?
+  status          TimetableStatus @default(PENDING)
+  isLocked        Boolean         @default(false)
+  adminRemarks    String?
+  approvedAt      DateTime?
+  approvedBy      String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  trainerProfile  TrainerProfile  @relation(fields: [trainerProfileId], references: [id])
+  academicYear    AcademicYear    @relation(fields: [academicYearId], references: [id])
+  course          Course          @relation(fields: [courseId], references: [id])
+  subject         Subject         @relation(fields: [subjectId], references: [id])
+  grade           Grade           @relation(fields: [gradeId], references: [id])
+  section         Section         @relation(fields: [sectionId], references: [id])
+  lectures        Lecture[]
+  
+  @@unique([trainerProfileId, academicYearId, day, periodNumber, sectionId])
+  @@map("timetables")
+}
+
+model CurriculumEntry {
+  id              String   @id @default(cuid())
+  academicYearId  String
+  courseId         String
+  gradeId          String
+  subjectId        String?
+  month           String
+  chapter         String?
+  topic           String
+  requiredPeriods Int      @default(1)
+  weightage       String?
+  learningOutcome String?
+  difficulty      String?
+  keywords        String?
+  isActive        Boolean  @default(true)
+  orderIndex      Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  academicYear    AcademicYear @relation(fields: [academicYearId], references: [id])
+  course          Course       @relation(fields: [courseId], references: [id])
+  grade           Grade        @relation(fields: [gradeId], references: [id])
+  subject         Subject?     @relation(fields: [subjectId], references: [id])
+  topicProgress   TopicProgress[]
+  
+  @@map("curriculum_entries")
+}
+
+model TopicProgress {
+  id                String       @id @default(cuid())
+  curriculumEntryId String
+  trainerProfileId   String
+  sectionId         String
+  status            String       @default("PENDING")
+  completedAt       DateTime?
+  lectureId         String?
+  remarks           String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  curriculumEntry   CurriculumEntry @relation(fields: [curriculumEntryId], references: [id])
+  trainerProfile     TrainerProfile @relation(fields: [trainerProfileId], references: [id])
+  section           Section         @relation(fields: [sectionId], references: [id])
+  lecture           Lecture?        @relation(fields: [lectureId], references: [id])
+  
+  @@unique([curriculumEntryId, trainerProfileId, sectionId])
+  @@map("topic_progress")
+}
+
+model Lecture {
+  id                String        @id @default(cuid())
+  timetableId       String
+  trainerProfileId   String
+  sectionId         String
+  date              DateTime
+  day               String
+  lectureNumber     Int?
+  topicCovered      String?
+  teachingMethod    String?
+  homework          String?
+  remarks           String?
+  status            LectureStatus @default(COMPLETED)
+  cancellationReason String?
+  approvedBy        String?
+  approvedAt        DateTime?
+  isLocked          Boolean       @default(false)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  timetable         Timetable     @relation(fields: [timetableId], references: [id])
+  trainerProfile     TrainerProfile @relation(fields: [trainerProfileId], references: [id])
+  section           Section       @relation(fields: [sectionId], references: [id])
+  topicProgress     TopicProgress[]
+  
+  @@unique([timetableId, date])
+  @@map("lectures")
+}
+
+model Holiday {
+  id          String      @id @default(cuid())
+  academicYearId String
+  name        String
+  date        DateTime
+  type        HolidayType @default(OTHER)
+  isRecurring Boolean     @default(false)
+  description String?
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+  
+  @@unique([academicYearId, date])
+  @@map("holidays")
+}
+
+model HolidayRequest {
+  id              String   @id @default(cuid())
+  trainerProfileId String
+  date            DateTime
+  reason          String
+  status          String   @default("PENDING")
+  adminRemarks    String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  trainerProfile  TrainerProfile @relation(fields: [trainerProfileId], references: [id])
+  
+  @@map("holiday_requests")
+}
+
+model Notification {
+  id          String   @id @default(cuid())
+  senderId    String?
+  title       String
+  message     String
+  type        String
+  link        String?
+  sentAt      DateTime @default(now())
+  readAt      DateTime?
+
+  sender      User?    @relation("SentNotifications", fields: [senderId], references: [id])
+  
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String?
+  oldValue  Json?
+  newValue  Json?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id])
+  
+  @@map("audit_logs")
+}
+
+model AppSetting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+  type  String @default("string")
+
+  @@map("app_settings")
+}
